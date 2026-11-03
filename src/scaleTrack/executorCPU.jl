@@ -115,7 +115,13 @@ struct CPUMasterState{E}
 end
 
 function master_state(chunks, model, eulerian, mesh, comm, ::CPU)
-    nTasks = Threads.nthreads(:default)
+    # One default thread is left free for the master's own task, which
+    # negotiates the Eulerian fields and answers the requests of the other
+    # masters.  That negotiation is a spin on a non-blocking consensus, so it
+    # completes only once every master has been scheduled; with each of them
+    # tracking on every thread it is not, and the ranks wait on each other
+    # instead of overlapping the tracking with the Eulerian solve.
+    nTasks = max(1, Threads.nthreads(:default) - 1)
     E = host_eulerian_type(model)
 
     # Host copies that own the Eulerian fields during the tracking
