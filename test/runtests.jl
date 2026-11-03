@@ -15,7 +15,10 @@
 #=
     The checks that need neither OpenFOAM nor a GPU, run as one suite.
 
-        julia --project=. test/runtests.jl
+        julia --project=. test/runtests.jl [--verbose]
+
+    With --verbose the output of every check is printed, not only that of
+    the checks that fail.
 
     Every check runs in its own process.  It has to: the library fixes
     `scalar` and `label` as constants when it is included, so a precision is
@@ -35,10 +38,11 @@ using Test
 
 const ROOT = abspath(joinpath(@__DIR__, ".."))
 const JULIA = Base.julia_cmd()
+const VERBOSE = "--verbose" in ARGS
 
-# Run a check as its own process, silently unless it fails or
-# SCALETRACK_TEST_VERBOSE is set.  Passing quiet = true suppresses the output
-# of a check whose failure is expected, so the suite stays readable.
+# Run a check as its own process, silently unless it fails or the suite runs
+# with --verbose.  Passing quiet = true suppresses the output of a check whose
+# failure is expected, so the suite stays readable.
 # Returns true if it exited zero.
 function run_check(script, args...; threads = nothing, quiet = false)
     cmd = `$JULIA --project=$ROOT`
@@ -47,7 +51,7 @@ function run_check(script, args...; threads = nothing, quiet = false)
 
     out = IOBuffer()
     ok = success(pipeline(ignorestatus(cmd); stdout = out, stderr = out))
-    if (!ok && !quiet) || haskey(ENV, "SCALETRACK_TEST_VERBOSE")
+    if (!ok && !quiet) || VERBOSE
         println(String(take!(out)))
     end
     return ok
