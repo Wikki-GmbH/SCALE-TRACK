@@ -189,6 +189,28 @@ function init_async_evolve!(eulerian, control, comm::Comm{Slave}, executor)
     return nothing
 end
 
+# Spread of the tracking duration over the masters.  Called from the
+# negotiation timing breakdown only, and so reached only with that flag on.
+#
+# It reports the previous evolve, since the compute of the current one has not
+# run yet.  It is taken here because the consensus has just aligned the
+# masters, so the collective finds them together and costs next to nothing.
+# The first recorded row has no compute to report and is zero.
+function record_track_spread!(comm, iEvolve)
+    dtCompute = reg["dt_deviceCompute"]
+    t = isempty(dtCompute) ? 0.0 : dtCompute[end]
+    hostComm = comm.member.hostCommunicator
+
+    # min(t) = -max(-t), so the extrema cost one reduction rather than two
+    dtExtrema = MPI.Allreduce([t, -t], MPI.MAX, hostComm)
+    total = MPI.Allreduce(t, MPI.SUM, hostComm)
+
+    record_timing!("trackMin", -dtExtrema[2], iEvolve)
+    record_timing!("trackMean", total/comm.member.nHosts, iEvolve)
+    record_timing!("trackMax", dtExtrema[1], iEvolve)
+    return nothing
+end
+
 # Tracking-master loop.  The executor determines where the chunks are evolved
 # and where the compute copies of the Eulerian fields live (host memory for
 # the CPU, device memory for the GPU); the model determines the field set and
@@ -270,13 +292,30 @@ function init_async_evolve!(
             end
         end
 
+        @timingNegotiation begin
+            record_timing!("negConsensus", time() - tNegotiate, iEvolve)
+            # Taken here, where the barrier has just aligned the masters, so
+            # the reduction adds nothing to the phase it reports on
+            record_track_spread!(comm, iEvolve)
+            tServe = time()
+        end
+
         eulerianSreqs = serve_eulerian(inqRanks, eulerian, comm, control)
+
+        @timingNegotiation dtServe = time() - tServe
 
         # Reset the sources of the compute copies to zero
         reset_sources!(state, executor)
 
+        @timingNegotiation tServe = time()
+
         for req in eulerianSreqs
             comm_wait(req)
+        end
+
+        @timingNegotiation begin
+            record_timing!("negServe", dtServe + (time() - tServe), iEvolve)
+            tRecv = time()
         end
 
         for (i, _, iRank₁) in zipIter
@@ -285,6 +324,8 @@ function init_async_evolve!(
             end
             unlock(control.locks.eulerianComms[iRank₁])
         end
+
+        @timingNegotiation record_timing!("negRecv", time() - tRecv, iEvolve)
 
         record_timing!("negotiate", time() - tNegotiate, iEvolve)
         tCopyCarrier = time()

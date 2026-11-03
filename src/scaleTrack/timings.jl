@@ -53,10 +53,58 @@ const nSkipTimingSteps = 2
     The two groups are recorded in different tasks, so their counts differ by
     whatever is in flight; the summary truncates them to a common length.
 =#
-const timingNames = (
+const couplingTimingNames = (
     "step", "euler", "wait", "deviceCompute",
     "negotiate", "copyCarrier", "waitEuler", "copySource", "exchangeSource"
 )
+
+#=
+    Breakdown of the negotiation timing, off by default.  It answers what a
+    single negotiate timer cannot: whether the phase is spent waiting for the
+    other masters to arrive or doing the exchange itself.
+
+    negConsensus    the non-blocking consensus, from posting this master's
+                    requests to the barrier completing.  The barrier closes
+                    only once every master has entered it, so this includes
+                    the spread in their arrival times as well as the time the
+                    ranks need to make progress on it
+    negServe        answering the peers: sending the own carrier fields and
+                    draining those sends
+    negRecv         waiting for the carrier fields this master asked for
+
+    The three plus the source reset, which is local work deliberately left to
+    overlap the serving sends, make up the negotiate total.
+
+    trackMin/Mean/Max reduce the tracking duration over the host
+    communicator.  If the masters arrive apart because they track for
+    different lengths of time, the spread of these matches negConsensus.  The
+    reduction is taken where the consensus has just synchronized the masters,
+    so it costs a collective on an already-aligned communicator, and it
+    reports the previous evolve, since the evolve of this row has not run yet.
+
+    Enabled by defining TimingNegotiationBreakdown = true in the case script
+    before including the library.
+=#
+if !isdefined(Main, :TimingNegotiationBreakdown)
+    const TimingNegotiationBreakdown = false
+end
+
+const negotiationTimingNames = (
+    "negConsensus", "negServe", "negRecv",
+    "trackMin", "trackMean", "trackMax"
+)
+
+const timingNames =
+    TimingNegotiationBreakdown ?
+    (couplingTimingNames..., negotiationTimingNames...) :
+    couplingTimingNames
+
+# Guard for the timing breakdown.  With the flag off the macro expands to
+# nothing, so a production run compiles in neither the timers nor the
+# collective.
+macro timingNegotiation(ex)
+    return TimingNegotiationBreakdown ? esc(ex) : nothing
+end
 
 function init_timings!(writeInterval)
     reg["timingsWriteInterval"] = writeInterval
