@@ -116,16 +116,14 @@ end
 #
 # The default is deliberately narrow.  It applies to the architectures the
 # effect was measured on and to the tracking kernel alone, since a kernel that
-# fits its registers gains nothing and loses the larger workgroup.  Set
-# ST_FLAT_WORK_GROUP_SIZE to another size to try one, or to 0 to leave the
-# compiler's default in place.
+# fits its registers gains nothing and loses the larger workgroup.  Define
+# gpuAMDFlatWorkGroupSize in the case script before including the library to
+# try another size, or set it to 0 to leave the compiler's default in place.
 const flatWorkGroupArchs = ("gfx90a", "gfx940", "gfx941", "gfx942")
 
 const flatWorkGroupKernels = ("evolve_on_device",)
 
 function default_flat_work_group_size()
-    haskey(ENV, "ST_FLAT_WORK_GROUP_SIZE") &&
-        return parse(Int, ENV["ST_FLAT_WORK_GROUP_SIZE"])
     arch = try
         AMDGPU.HIP.gcn_arch(AMDGPU.device())
     catch
@@ -134,9 +132,11 @@ function default_flat_work_group_size()
     return any(a -> startswith(arch, a), flatWorkGroupArchs) ? 256 : 0
 end
 
-const flatWorkGroupSize = default_flat_work_group_size()
+if !isdefined(Main, :gpuAMDFlatWorkGroupSize)
+    const gpuAMDFlatWorkGroupSize = default_flat_work_group_size()
+end
 
-if flatWorkGroupSize > 0
+if gpuAMDFlatWorkGroupSize > 0
     if pkgversion(AMDGPU) ≥ v"3"
         @warn string(
             "Launch bounds are set through a GPUCompiler hook that AMDGPU 2.x ",
@@ -170,7 +170,8 @@ if flatWorkGroupSize > 0
             push!(
                 AMDGPU.LLVM.function_attributes(entry),
                 AMDGPU.LLVM.StringAttribute(
-                    "amdgpu-flat-work-group-size", "1,$(flatWorkGroupSize)"
+                    "amdgpu-flat-work-group-size",
+                    "1,$(gpuAMDFlatWorkGroupSize)"
                 )
             )
         end
@@ -182,8 +183,8 @@ compile_kernel(f, args, ::ROCmGPU) = AMDGPU.@roc launch=false f(args...)
 
 function kernel_config(kernel, ::ROCmGPU)
     config = AMDGPU.launch_configuration(kernel)
-    threads = flatWorkGroupSize > 0 ?
-        min(config.groupsize, flatWorkGroupSize) : config.groupsize
+    threads = gpuAMDFlatWorkGroupSize > 0 ?
+        min(config.groupsize, gpuAMDFlatWorkGroupSize) : config.groupsize
     return (threads = threads, blocks = config.gridsize)
 end
 
