@@ -55,6 +55,12 @@
     the environment variable ST_GPU_BACKEND, so the same case runs on either
     vendor without editing.
 
+    :none loads neither, which is what a run on the CPU executor wants: the
+    vendor packages are a large dependency to precompile and load for a run
+    that never reaches a device, and CUDA.jl in particular does not precompile
+    usefully on a host without an NVIDIA runtime.  The GPU executor is then
+    unavailable and says so if a case asks for it.
+
     Each file below carries a header comment describing what it holds.
 =#
 
@@ -90,8 +96,10 @@ if gpuBackend === :CUDA
     using CUDA
 elseif gpuBackend === :ROCm
     using AMDGPU
-else
-    error("Unknown gpuBackend $(gpuBackend); expected :CUDA or :ROCm")
+elseif gpuBackend !== :none
+    error(
+        "Unknown gpuBackend $(gpuBackend); expected :CUDA, :ROCm or :none"
+    )
 end
 
 ΔtLoadModules = time() - tNow
@@ -123,8 +131,17 @@ include("executorCPU.jl")
 include("executorGPU.jl")
 if gpuBackend === :CUDA
     include("backendCUDA.jl")
-else
+elseif gpuBackend === :ROCm
     include("backendROCm.jl")
+else
+    # A backend defines GPU() as its own concrete executor, so without one
+    # there is nothing for a case to select.  This method reports that,
+    # instead of a missing-method error for an abstract type.
+    GPU() = error(
+        "The GPU executor is unavailable because gpuBackend is :none, so no ",
+        "vendor backend was loaded.  Set gpuBackend or ST_GPU_BACKEND to ",
+        "CUDA or ROCm, or run the case with executor = CPU()."
+    )
 end
 include("asyncTracking.jl")
 include("vtkOutput.jl")
