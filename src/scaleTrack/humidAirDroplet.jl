@@ -363,27 +363,14 @@ end
 # The boundary bounce does not correct the sources in this model
 @inline bounce_source(::HumidAirDroplet, acc, velocity, componentI) = acc
 
+# The sources go in atomically on every executor: on a device thousands of
+# threads share the field, on the host the tasks of the evolve do, and in both
+# cases two parcels in one cell may flush at once.
 @inline function flush_sources!(
-    model::HumidAirDroplet, eulerian, acc, parcel, posI, ::CPU
+    model::HumidAirDroplet, eulerian, acc, parcel, posI, executor
 )
     # One parcel stands for nParticle physical particles; only the source to
     # the carrier is weighted, the parcel state is not
-    w = model.nParticle
-
-    # momentum transfer
-    @inbounds eulerian.UTrans[posI] += w*acc.dUTrans
-
-    # thermal energy transfer
-    @inbounds eulerian.hTrans[posI] += w*acc.dhTrans
-
-    # mass transfer
-    @inbounds eulerian.rhoVTrans[posI] += w*acc.drhoVTrans
-    return (dUTrans = ScalarVec(0, 0, 0), dhTrans = 0SCL, drhoVTrans = 0SCL)
-end
-
-@inline function flush_sources!(
-    model::HumidAirDroplet, eulerian, acc, parcel, posI, executor::GPU
-)
     w = model.nParticle
     @inbounds begin
         # momentum transfer

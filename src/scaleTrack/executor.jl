@@ -45,13 +45,3 @@ function reset_sources!(e)
     end
     return nothing
 end
-
-# A task-private view of an Eulerian container: the carrier fields are shared
-# for reading, the source fields are freshly allocated private accumulators
-function task_view(e::E) where {E}
-    E(
-        e.N,
-        (getfield(e, f) for f in carrier_fields(E))...,
-        (similar(getfield(e, f)) for f in source_fields(E))...
-    )
-end

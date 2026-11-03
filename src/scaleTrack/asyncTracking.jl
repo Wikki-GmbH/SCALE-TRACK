@@ -272,8 +272,7 @@ function init_async_evolve!(
 
         eulerianSreqs = serve_eulerian(inqRanks, eulerian, comm, control)
 
-        # Reset the sources of the compute copies (and, on the CPU, the
-        # task-private buffers) to zero
+        # Reset the sources of the compute copies to zero
         reset_sources!(state, executor)
 
         for req in eulerianSreqs

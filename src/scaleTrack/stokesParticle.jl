@@ -118,16 +118,10 @@ end
 # Accumulate (do not overwrite): several parcels may reside in the same cell
 # Returns the reset accumulator: the parcel state at the entry into the
 # new cell.
+# Atomically on every executor: the tasks of a host evolve share the field
+# just as the threads of a device kernel do.
 @inline function flush_sources!(
-    ::StokesParticle, eulerian, state0, parcel, posI, ::CPU
-)
-    @inbounds eulerian.UTrans[posI] +=
-        parcel.props.mᵈByρᶜ*(state0 - parcel.vel)
-    return ScalarVec(parcel.vel)
-end
-
-@inline function flush_sources!(
-    ::StokesParticle, eulerian, state0, parcel, posI, executor::GPU
+    ::StokesParticle, eulerian, state0, parcel, posI, executor
 )
     @inbounds begin
         mᵈByρᶜ = parcel.props.mᵈByρᶜ

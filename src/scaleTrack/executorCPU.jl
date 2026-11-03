@@ -61,26 +61,57 @@ function compute_bounding_box!(chunk, ::CPU)
     return nothing
 end
 
+# Atomically accumulate into the source fields, the host counterpart of what
+# the backends provide for their devices.  Reached through the pointer of the
+# cell for the same reason: a vector field is a vector of an immutable, which
+# cannot be mutated atomically the straightforward way, so the component is
+# addressed by offset from the cell.  Monotonic ordering is enough, since the
+# accumulation is a sum and nothing is published through these writes.
+const HostScalarPtr = Ptr{scalar}
+
+@inline function atomic_add_component!(field, cellI, comp, val, ::CPU)
+    GC.@preserve field begin
+        ptr = reinterpret(HostScalarPtr, pointer(field, cellI))
+        Core.Intrinsics.atomic_pointermodify(
+            ptr + (comp - 1LBL)*sizeof(scalar), +, val, :monotonic
+        )
+    end
+    return nothing
+end
+
+@inline function atomic_add!(field, cellI, val, ::CPU)
+    GC.@preserve field begin
+        Core.Intrinsics.atomic_pointermodify(
+            pointer(field, cellI), +, val, :monotonic
+        )
+    end
+    return nothing
+end
+
 # Evolve the particles of a chunk on the CPU.  The particle range is split
-# among the default-pool threads; task tid reads the shared compute carrier
-# fields and accumulates the sources into its private buffers
-# taskEulerian[tid] (one Eulerian container per Lagrangian partition), which
-# the caller reduces after all chunks are evolved.  The buffers are reused
-# between the calls, keeping the hot loop allocation-free.
+# among the default-pool threads; every task reads the carrier fields of
+# eulerianArr, which holds one Eulerian container per Lagrangian partition, and
+# accumulates its sources atomically into those same containers, as the device
+# kernel does with the threads of a block.
+#
+# A private set of source fields per task would make the accumulation a plain
+# add, but it costs nTasks copies of the source fields of every partition,
+# which with a thread per core outweighs the parcels themselves and has to be
+# cleared every step.
 #
 # On the first call taskThreadIds may be passed to record which OS thread
 # each task lands on.
 function evolve_chunk!(
-    chunk, model, taskEulerian, mesh, executor::CPU; taskThreadIds = nothing
+    chunk, model, eulerianArr, mesh, executor::CPU, nTasks;
+    taskThreadIds = nothing
 )
     nSteps = chunk.nSubSteps
     ΔtP = chunk.time[1].Δt / nSteps
-    nTasks = length(taskEulerian)
 
     if nTasks == 1
         @inbounds for i = 1LBL:chunk.N
             evolve_particle!(
-                chunk, model, taskEulerian[1], i, ΔtP, mesh, nSteps, executor
+                chunk, model, eulerianArr, i, ΔtP, mesh, nSteps, executor
             )
         end
         return nothing
@@ -91,7 +122,6 @@ function evolve_chunk!(
             if !isnothing(taskThreadIds)
                 taskThreadIds[tid] = Threads.threadid()
             end
-            eulerianArr = taskEulerian[tid]
             iBegin = div(chunk.N*(tid - 1), nTasks) + 1
             iEnd = div(chunk.N*tid, nTasks)
             @inbounds for i = iBegin:iEnd
@@ -107,11 +137,11 @@ end
 ###############################################################################
 # Hooks of the asynchronous tracking master
 
-# Host-side compute copies of the Eulerian fields plus the task-private
-# source buffers of the threaded evolve
+# Host-side compute copies of the Eulerian fields, and the number of tasks a
+# chunk's particle range is split over
 struct CPUMasterState{E}
     compute::Vector{E}
-    task::Vector{Vector{E}}
+    nTasks::Int
 end
 
 function master_state(chunks, model, eulerian, mesh, comm, ::CPU)
@@ -124,31 +154,29 @@ function master_state(chunks, model, eulerian, mesh, comm, ::CPU)
     nTasks = max(1, Threads.nthreads(:default) - 1)
     E = host_eulerian_type(model)
 
-    # Host copies that own the Eulerian fields during the tracking
+    # Host copies that own the Eulerian fields during the tracking.  The tasks
+    # share them and accumulate into them atomically, so no state is kept or
+    # cleared per task.
     compute = Vector{E}(undef, comm.size)
     for i in eachindex(compute)
         compute[i] = E(eulerian[i].N)
     end
 
-    # Task-private views: the compute carrier fields are shared for reading,
-    # the source accumulators are private per task and rank to avoid write
-    # races on cells shared between the tasks
-    task = [[task_view(e) for e in compute] for _ in 1:nTasks]
     println(
         "CPU tracking master: ", length(chunks), " chunks evolved by ",
         nTasks, " default-pool tasks"
     )
-    state = CPUMasterState(compute, task)
+    state = CPUMasterState(compute, nTasks)
     reg["masterState"] = state
     return state
 end
 
+# Clear the sources the next evolve accumulates into.  Only the compute copies
+# hold any: one set for the master, not one per task, so this is the Eulerian
+# fields themselves rather than a multiple of them.
 function reset_sources!(state::CPUMasterState, ::CPU)
     for ce in state.compute
         reset_sources!(ce)
-    end
-    for te in state.task, e in te
-        reset_sources!(e)
     end
     return nothing
 end
@@ -172,7 +200,9 @@ function evolve_all_chunks!(
     chunks, model, state, mesh, control, comm, executor::CPU
 )
     for chunk in chunks
-        evolve_chunk!(chunk, model, state.task, mesh, executor)
+        evolve_chunk!(
+            chunk, model, state.compute, mesh, executor, state.nTasks
+        )
         compute_bounding_box!(chunk, executor)
         determine!(
             comm.member.requiredEulerianRanks,
@@ -181,96 +211,35 @@ function evolve_all_chunks!(
             control
         )
     end
-    reduce_all_sources!(state)
-    return nothing
-end
-
-# Add every task's source buffers into the compute copies.  The cells are
-# split over the tasks and each task sums every contribution to its own slice,
-# so the reduction costs one traversal of a field rather than one per task --
-# otherwise it grows with the thread count while the parcel work it enables
-# shrinks, and the two cross at a handful of threads.  The slices are disjoint,
-# so the writes do not race.
-function reduce_all_sources!(state::CPUMasterState)
-    nTasks = length(state.task)
-    if nTasks == 1
-        for r in eachindex(state.compute)
-            reduce_sources!(state.compute[r], state.task[1][r])
-        end
-        return nothing
-    end
-    for r in eachindex(state.compute)
-        compute = state.compute[r]
-        E = typeof(compute)
-        for f in source_fields(E)
-            dst = getfield(compute, f)
-            n = length(dst)
-            @sync for tid in 1:nTasks
-                Threads.@spawn :default begin
-                    iBegin = div(n*(tid - 1), nTasks) + 1
-                    iEnd = div(n*tid, nTasks)
-                    @inbounds for t in 1:nTasks
-                        src = getfield(state.task[t][r], f)
-                        @simd for i in iBegin:iEnd
-                            dst[i] += src[i]
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return nothing
-end
-
-# Add the source fields of a task-private view into the compute copy
-function reduce_sources!(compute::E, taskView::E) where {E}
-    for f in source_fields(E)
-        dst = getfield(compute, f)
-        src = getfield(taskView, f)
-        @inbounds @simd for i in eachindex(dst, src)
-            dst[i] += src[i]
-        end
-    end
     return nothing
 end
 
 ###############################################################################
 # Synchronous (blocking) evolve used by the sync driver
 
-# Evolve a chunk synchronously.  With a single task the particles write their
-# sources directly into the shared Eulerian field; with several tasks each
-# task accumulates into a private buffer, which are reduced afterwards.  The
-# buffers are allocated once and reused, keeping the hot loop allocation-free.
+# Evolve a chunk synchronously.  The synchronous driver has a single Eulerian
+# partition and clears its sources before calling, so the tasks accumulate
+# straight into it, atomically, as they do under the asynchronous driver.
 function sync_evolve!(chunk, model, eulerian, mesh, Δt, executor::CPU)
     increment_time!(chunk, Δt, executor)
 
     nTasks = Threads.nthreads(:default)
 
-    # The task buffers are cached and reused.  Rebuild them when the task
-    # count changes or when the Eulerian container does -- each initialization
-    # allocates a fresh one.
+    # A one-element container array, indexed by the single partition.  Cached
+    # so the hot path allocates nothing; rebuilt when the Eulerian container
+    # changes, since each initialization allocates a fresh one.
     firstCall =
-        !haskey(reg, "syncTaskEulerian") ||
-        get(reg, "syncEulerianSrc", nothing) !== eulerian ||
-        length(reg["syncTaskEulerian"]) != nTasks
-
-    if nTasks == 1
-        if firstCall
-            reg["syncTaskEulerian"] = [[eulerian]]
-            reg["syncEulerianSrc"] = eulerian
-        end
-        evolve_chunk!(chunk, model, reg["syncTaskEulerian"], mesh, executor)
-        return nothing
-    end
-
+        !haskey(reg, "syncEulerianArr") ||
+        get(reg, "syncEulerianSrc", nothing) !== eulerian
     if firstCall
-        # Read the shared carrier fields, write to the private sources
-        reg["syncTaskEulerian"] = [[task_view(eulerian)] for _ in 1:nTasks]
+        reg["syncEulerianArr"] = [eulerian]
         reg["syncEulerianSrc"] = eulerian
     end
-    taskEulerian = reg["syncTaskEulerian"]
-    for te in taskEulerian
-        reset_sources!(te[1])
+    eulerianArr = reg["syncEulerianArr"]
+
+    if nTasks == 1
+        evolve_chunk!(chunk, model, eulerianArr, mesh, executor, nTasks)
+        return nothing
     end
 
     # On the first call record which OS thread each task lands on: the tasks
@@ -278,7 +247,9 @@ function sync_evolve!(chunk, model, eulerian, mesh, Δt, executor::CPU)
     # thread that drives OpenFOAM (the caller of evolve_cloud)
     taskThreadIds = firstCall ? zeros(Int, nTasks) : nothing
 
-    evolve_chunk!(chunk, model, taskEulerian, mesh, executor; taskThreadIds)
+    evolve_chunk!(
+        chunk, model, eulerianArr, mesh, executor, nTasks; taskThreadIds
+    )
 
     if !isnothing(taskThreadIds)
         callerId = Threads.threadid()
@@ -295,11 +266,6 @@ function sync_evolve!(chunk, model, eulerian, mesh, Δt, executor::CPU)
                 "Tracking task scheduled on the thread driving OpenFOAM"
             )
         end
-    end
-
-    # Reduce the task-private sources into the shared Eulerian field
-    for te in taskEulerian
-        reduce_sources!(eulerian, te[1])
     end
     return nothing
 end
