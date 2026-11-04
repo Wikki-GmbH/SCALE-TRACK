@@ -82,7 +82,7 @@ function evolve_cloud(Δt, ::AsyncMode)
     # are settled: they then hold the state of the previous coupling step, so
     # the step just completed is the one indexed here.  The report trails by
     # the one step the coupling is asynchronous by.
-    @cloudSummary begin
+    @logCloud begin
         completed = iStep - 1
         completed > 0 && cloud_summary_due(completed) &&
             report_cloud_summary(AsyncMode())
@@ -119,7 +119,7 @@ function evolve_cloud(Δt, ::SyncMode)
 
     sync_evolve!(chunk, model, reg["eulerian"], mesh, Δt, executor)
 
-    @cloudSummary begin
+    @logCloud begin
         reg["timeStep"] += 1
         cloud_summary_due(reg["timeStep"]) && report_cloud_summary(SyncMode())
     end

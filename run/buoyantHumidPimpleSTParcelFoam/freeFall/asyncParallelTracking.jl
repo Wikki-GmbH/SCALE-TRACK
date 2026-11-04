@@ -16,7 +16,7 @@
 # library default: scalar = Float32, label = Int32
 
 # Report the parcel state every coupling step, as the reference cloud does
-const CloudLogFrequency = 1
+const LogCloudInterval = 1
 
 include(joinpath(@__DIR__, "../../../src/scaleTrack/scaleTrack.jl"))
 

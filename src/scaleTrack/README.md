@@ -9,7 +9,7 @@ A case script sets what is its own, includes this directory's entry point, and
 calls a driver.
 
 ```julia
-const CloudLogFrequency = 1   # optional: report the cloud every step
+const LogCloudInterval = 1    # optional: report the cloud every step
 
 include(joinpath(@__DIR__, "../../../src/scaleTrack/scaleTrack.jl"))
 

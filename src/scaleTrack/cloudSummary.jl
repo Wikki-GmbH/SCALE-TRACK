@@ -11,20 +11,20 @@
 # Coupling steps between two cloud summaries; 0 disables them.  Matches the
 # reporting interval a Lagrangian cloud solution offers.  May be overridden
 # by defining the constant before including the library.
-if !isdefined(Main, :CloudLogFrequency)
-    const CloudLogFrequency = 0
+if !isdefined(Main, :LogCloudInterval)
+    const LogCloudInterval = 0
 end
 
-# Macro guarding the cloud summary.  At a frequency of 0 the expression is
+# Macro guarding the cloud summary.  At an interval of 0 the expression is
 # dropped at parse time, so a run that does not ask for the summary carries
 # neither the reductions nor a branch over them.
-macro cloudSummary(ex)
-    CloudLogFrequency > 0 ? esc(ex) : nothing
+macro logCloud(ex)
+    LogCloudInterval > 0 ? esc(ex) : nothing
 end
 
-# Whether this coupling step is a reporting one.  The frequency is positive
-# here; a zero frequency is dropped before this is reached.
-cloud_summary_due(step) = (step % CloudLogFrequency == 0)
+# Whether this coupling step is a reporting one.  The interval is positive
+# here; a zero interval is dropped before this is reached.
+cloud_summary_due(step) = (step % LogCloudInterval == 0)
 
 # Cloud summary: the parcel state after a coupling step, in the shape a
 # Lagrangian solver reports it.  Guarded, so a run that does not ask for the
@@ -87,7 +87,7 @@ prop_names(model) = keys(parcel_props(model, Vector{scalar}, 0))
 # Report the parcel state of the whole cloud.  Every rank contributes -- those
 # without chunks contribute neutral elements -- and the reduced values are
 # printed once, so the numbers are comparable with the reference cloud's.
-@cloudSummary function report_cloud_summary(::AsyncMode)
+@logCloud function report_cloud_summary(::AsyncMode)
     names = prop_names(model)
     nP = length(names)
 
@@ -127,7 +127,7 @@ prop_names(model) = keys(parcel_props(model, Vector{scalar}, 0))
     return nothing
 end
 
-@cloudSummary function report_cloud_summary(::SyncMode)
+@logCloud function report_cloud_summary(::SyncMode)
     print_cloud_summary(chunk_summary(chunk, model), keys(chunk.props))
     return nothing
 end
