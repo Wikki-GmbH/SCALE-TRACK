@@ -67,8 +67,8 @@ with no environment step in between.
 ## Adding a physics model
 
 `stokesParticle.jl` is the interface at its smallest and `humidAirDroplet.jl`
-the same interface used fully; between them they define every method the
-tracking calls on a model, which is what a new one has to define too.  A model
+a fuller use of it; between them they define every method a new model has to
+define, and two of the three that have a fallback.  A model
 is a value dispatched on, so what it owns is its Eulerian field set, the
 per-parcel arrays it needs, the carrier state read at the parcel's cell, and
 the sub-step physics with its source accumulator.  Everything else —
