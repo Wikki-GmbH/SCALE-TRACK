@@ -90,11 +90,11 @@ end
     kPartition = locate_ijk(x, y, z, mesh)
     partitionI = (
         abs(kPartition)*mesh.decompositionXTimesY
-        + abs(jPartition)*mesh.decomposition.x + abs(iPartition) + 1LBL
+            + abs(jPartition)*mesh.decomposition.x + abs(iPartition) + 1LBL
     )
     posI = (
         abs(kLocal)*mesh.partitionNxTimesNy
-        + abs(jLocal)*mesh.partitionN.x + abs(iLocal) + 1LBL
+            + abs(jLocal)*mesh.partitionN.x + abs(iLocal) + 1LBL
     )
     return (iGlobal, jGlobal, kGlobal, posI, partitionI)
 end

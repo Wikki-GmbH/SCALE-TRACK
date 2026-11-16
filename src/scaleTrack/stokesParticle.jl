@@ -125,7 +125,7 @@ end
 )
     @inbounds begin
         mᵈByρᶜ = parcel.props.mᵈByρᶜ
-        for i=1LBL:3LBL
+        for i = 1LBL:3LBL
             atomic_add_component!(
                 eulerian.UTrans, posI, i,
                 mᵈByρᶜ*(state0[i] - parcel.vel[i]), executor

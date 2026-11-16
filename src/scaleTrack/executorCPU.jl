@@ -230,7 +230,7 @@ function sync_evolve!(chunk, model, eulerian, mesh, Δt, executor::CPU)
     # changes, since each initialization allocates a fresh one.
     firstCall =
         !haskey(reg, "syncEulerianArr") ||
-        get(reg, "syncEulerianSrc", nothing) !== eulerian
+            get(reg, "syncEulerianSrc", nothing) !== eulerian
     if firstCall
         reg["syncEulerianArr"] = [eulerian]
         reg["syncEulerianSrc"] = eulerian

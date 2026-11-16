@@ -200,5 +200,5 @@ end
 
 timings_write_due(iStep) =
     reg["timingsWriteInterval"] > 0 &&
-    iStep > nSkipTimingSteps &&
-    iStep % reg["timingsWriteInterval"] == 0
+        iStep > nSkipTimingSteps &&
+        iStep % reg["timingsWriteInterval"] == 0

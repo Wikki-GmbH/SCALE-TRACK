@@ -183,7 +183,8 @@ compile_kernel(f, args, ::ROCmGPU) = AMDGPU.@roc launch=false f(args...)
 
 function kernel_config(kernel, ::ROCmGPU)
     config = AMDGPU.launch_configuration(kernel)
-    threads = gpuAMDFlatWorkGroupSize > 0 ?
+    threads =
+        gpuAMDFlatWorkGroupSize > 0 ?
         min(config.groupsize, gpuAMDFlatWorkGroupSize) : config.groupsize
     return (threads = threads, blocks = config.gridsize)
 end
@@ -202,7 +203,7 @@ function kernel_resources(kernel, ::ROCmGPU)
         registers = attribute(AMDGPU.HIP.HIP_FUNC_ATTRIBUTE_NUM_REGS),
         scratch = attribute(AMDGPU.HIP.HIP_FUNC_ATTRIBUTE_LOCAL_SIZE_BYTES),
         maxThreads =
-            attribute(AMDGPU.HIP.HIP_FUNC_ATTRIBUTE_MAX_THREADS_PER_BLOCK),
+        attribute(AMDGPU.HIP.HIP_FUNC_ATTRIBUTE_MAX_THREADS_PER_BLOCK),
     )
 end
 

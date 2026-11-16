@@ -101,7 +101,7 @@ end
 # The global index of the particle handled by the calling thread
 @inline function particle_index(executor::GPU)
     return (block_index(executor) - 1LBL) * block_dim(executor) +
-           thread_index(executor)
+        thread_index(executor)
 end
 
 # Kernel: compute the bounding box of a chunk from the current positions
@@ -287,7 +287,7 @@ function sync_evolve!(chunk, model, eulerian, mesh, Δt, executor::GPU)
     # container changes: each initialization allocates a fresh one, and a
     # different model brings a different field set with it.
     if !haskey(reg, "syncDeviceEulerian") ||
-       get(reg, "syncDeviceEulerianSrc", nothing) !== eulerian
+        get(reg, "syncDeviceEulerianSrc", nothing) !== eulerian
         de = device_eulerian_type(model, executor)(eulerian.N)
         dePointer = device_vector_type(
             executor, device_eulerian_ptr_type(model, executor)

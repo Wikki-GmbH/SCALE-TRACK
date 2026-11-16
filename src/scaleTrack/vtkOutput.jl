@@ -91,8 +91,8 @@ function write_paraview_collection()
     end
     println(
         "No paraview collection written since no paraview instance found"
-        *
-        " in the registry"
+            *
+            " in the registry"
     )
     return nothing
 end

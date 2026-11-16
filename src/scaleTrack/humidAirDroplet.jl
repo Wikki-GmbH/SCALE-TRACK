@@ -374,7 +374,7 @@ end
     w = model.nParticle
     @inbounds begin
         # momentum transfer
-        for i=1LBL:3LBL
+        for i = 1LBL:3LBL
             atomic_add_component!(
                 eulerian.UTrans, posI, i, (w*acc.dUTrans[i]), executor
             )

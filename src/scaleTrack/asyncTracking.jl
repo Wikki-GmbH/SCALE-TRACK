@@ -47,8 +47,8 @@ function determine!(requiredEulerianRanks, chunkBoundingBox, mesh, control)
         union!(
             requiredEulerianRanks,
             li[minP[1]:maxP[1], minP[2]:maxP[2], minP[3]:maxP[3]]
-            .-
-            1  # Rank indexing is zero-based
+                .-
+                1  # Rank indexing is zero-based
         )
     end
 end
