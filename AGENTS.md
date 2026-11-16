@@ -72,11 +72,9 @@ does not belong there.
 **Commit messages** say what changed and why. The code says how, the comments
 say what a line does. Length follows the size of the change: a one-line edit
 gets a subject and a sentence, reworking several files earns a paragraph. Use
-list items when there is genuinely a list, never to pad. Quote a measurement
-only when it is the point of the commit or changes a conclusion — a number
-that sits inside its own tolerance is noise. Say where a change was verified
-when that is not self-evident, or state that it was not verified at all.
-Subjects fit in 72 characters, bodies wrap at 79.
+list items when there is genuinely a list, never to pad. Do not describe how a
+change was checked or measured, and quote no timings or figures from a
+particular machine. Subjects fit in 72 characters, bodies wrap at 79.
 
 **New files** carry the current year in their copyright header, not the range
 an older neighbour carries.
