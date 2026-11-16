@@ -26,13 +26,17 @@ repository-code: https://github.com/wikki-gmbh/scale-track
 preferred-citation:
   type: article
   title: >-
-    Asynchronous two-way coupled Euler-Lagrange particle tracking on
-    heterogeneous architectures
+    SCALE-TRACK: Asynchronous Euler-Lagrange particle tracking on
+    heterogeneous computing architecture
   authors:
+    - given-names: Silvio
+      family-names: Schmalfuß
     - given-names: Sergey
       family-names: Lesnik
     - given-names: Henrik
       family-names: Rusche
+    - given-names: Dennis
+      family-names: Niedermeier
   journal: arXiv
   identifiers:
     - type: other
