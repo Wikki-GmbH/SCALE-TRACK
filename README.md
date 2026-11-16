@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/Logo-large.png" alt="SCALE-TRACK" width="560">
+  <img src="media/Logo.png" alt="SCALE-TRACK" width="640">
 </p>
 
 # SCALE-TRACK
