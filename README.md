@@ -229,7 +229,8 @@ julia --project=. test/runtests.jl [--verbose]
 ```
 
 Requires neither OpenFOAM nor a GPU.
-Verification against analytic references, a thread-count invariance check and a checksum regression; run by CI on every push together with a formatting check.
+Verification against analytic references, invariance checks over the thread count and the number of tracking masters, and a checksum regression; run by CI on every push together with a formatting check.
+The master-count check runs two MPI ranks through the launcher of the MPI library that MPI.jl is configured with.
 With `--verbose` every check prints its output, including those that pass.
 `ST_GPU_BACKEND=none` skips loading CUDA.jl, which the checks do not use.
 `test/gpuExecutorCheck.jl` needs a device and is run separately.

@@ -24,9 +24,11 @@
     `scalar` and `label` as constants when it is included, so a precision is
     chosen once per process, and it defines everything in Main, which a
     second include would collide with.  The driver therefore reports exit
-    statuses rather than calling into the checks.
+    statuses rather than calling into the checks.  A check of the
+    asynchronous driver runs as several processes, under the launcher of the
+    MPI library that MPI.jl is configured with.
 
-    Outputs are written to a temporary directory.  Two of the checks compare
+    Outputs are written to a temporary directory.  Three of the checks compare
     files they generate, and those files are not to be committed -- writing
     them outside the tree is what keeps that from happening by accident.
 
@@ -35,19 +37,24 @@
 =#
 
 using Test
+using MPI
 
 const ROOT = abspath(joinpath(@__DIR__, ".."))
 const JULIA = Base.julia_cmd()
 const VERBOSE = "--verbose" in ARGS
 
-# Run a check as its own process, silently unless it fails or the suite runs
-# with --verbose.  Passing quiet = true suppresses the output of a check whose
-# failure is expected, so the suite stays readable.
+# Run a check as its own process, or as that many ranks if ranks is given,
+# silently unless it fails or the suite runs with --verbose.  Passing
+# quiet = true suppresses the output of a check whose failure is expected, so
+# the suite stays readable.
 # Returns true if it exited zero.
-function run_check(script, args...; threads = nothing, quiet = false)
+function run_check(
+    script, args...; threads = nothing, ranks = nothing, quiet = false
+)
     cmd = `$JULIA --project=$ROOT`
     threads === nothing || (cmd = `$JULIA --project=$ROOT --threads=$threads`)
     cmd = `$cmd $(joinpath(ROOT, script)) $(collect(args))`
+    ranks === nothing || (cmd = `$(mpiexec()) -n $ranks $cmd`)
 
     out = IOBuffer()
     ok = success(pipeline(ignorestatus(cmd); stdout = out, stderr = out))
@@ -117,6 +124,22 @@ mktempdir() do tmp
                         @test a[name] == b[name]
                     end
                 end
+            end
+        end
+
+        @testset "StokesParticle, tracking master count" begin
+            # The masters only divide the chunks between them, so the parcel
+            # state and the time have to be bitwise independent of how many
+            # there are.
+            oneMaster = joinpath(tmp, "checks_masters1.txt")
+            twoMasters = joinpath(tmp, "checks_masters2.txt")
+            script = "test/masterCountCheck.jl"
+
+            @test run_check(script, "1", oneMaster; threads = "2,1", ranks = 2)
+            @test run_check(script, "2", twoMasters; threads = "2,1", ranks = 2)
+
+            if isfile(oneMaster) && isfile(twoMasters)
+                @test read_checks(oneMaster) == read_checks(twoMasters)
             end
         end
 
