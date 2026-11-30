@@ -16,8 +16,8 @@
     Regression test for the HumidAirDroplet physics without OpenFOAM.
 
     Runs the synchronous driver on frozen, seeded random carrier fields and
-    writes reproducible checksums of the particle state and the sources,
-    which must match the golden file checks_humid.txt bitwise.
+    writes checksums of the particle state and the sources, which must match
+    the golden file checks_humid.txt to the relative tolerance of the suite.
 
     The golden file is a regression guard on the physics as it stands: it
     says the numbers have not moved since it was written, not that they are

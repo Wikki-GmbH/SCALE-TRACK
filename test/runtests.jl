@@ -152,15 +152,22 @@ mktempdir() do tmp
             golden = joinpath(ROOT, case, "checks_humid.txt")
             written = joinpath(tmp, "checks_humid.txt")
 
-            # Every task accumulates the sources into its own copy before the
-            # copies are combined, so the task count decides the order the
-            # contributions are summed in and the last digits with it.  The
-            # comparison below is bitwise, so the count has to be fixed rather
-            # than taken from whatever the environment offers.
+            # The checksums are single-precision sums over the whole cloud,
+            # and their last digits are not reproducible across machines and
+            # Julia releases, so they are compared to a relative tolerance
+            # rather than bitwise.  The tasks add the sources into the cells
+            # in whatever order they reach them, so the task count is fixed
+            # as well.
             @test run_check(joinpath(case, "testHumidTracking.jl"), written;
                 threads = 1)
             if isfile(written)
-                @test read_checks(written) == read_checks(golden)
+                a, b = read_checks(written), read_checks(golden)
+                @test keys(a) == keys(b)
+                for name in sort(collect(intersect(keys(a), keys(b))))
+                    va = parse.(Float64, split(a[name]))
+                    vb = parse.(Float64, split(b[name]))
+                    @test isapprox(va, vb; rtol = 1e-5)
+                end
             end
         end
 
