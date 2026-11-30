@@ -88,8 +88,10 @@ function evolve_cloud(Δt, ::AsyncMode)
             report_cloud_summary(AsyncMode())
     end
 
-    if comm.isMaster
-        print("Evolve cloud\n")
+    comm.isMaster && print("Evolve cloud\n")
+
+    # Every tracking master advances the time of its own chunks
+    if comm.isHost
         for chunk in chunks
             increment_time!(chunk, Δt, comm, executor)
         end
