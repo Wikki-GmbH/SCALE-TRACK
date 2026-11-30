@@ -19,14 +19,14 @@ see *Precision* below.
 |---|---|
 | `src/scaleTrack/` | the tracking library, in Julia |
 | `src/lagrangianIntermediateOpenFOAM/` | a fork of OpenFOAM's intermediate Lagrangian library; treat as vendored |
-| `sol/` | solvers in pairs: `*STParcelFoam*` couples to the library, `*ParcelFoam*` is the pure-OpenFOAM reference |
-| `run/` | cases, each with `Allrun` and `Allcheck` |
+| `sol/` | solvers: `*STParcelFoam*` couples to the library, `*ParcelFoam*` is a pure-OpenFOAM reference |
+| `run/` | cases, each with `Allrun`; the humid cases add `Allcheck` |
 | `test/` | the suite, which needs neither OpenFOAM nor a GPU, and one GPU check run by hand |
 
-The solvers come in pairs deliberately. Every claim about a coupled result is
-made against the same physics solved synchronously in one stack, so a
-disagreement is attributable. Do not remove a reference solver or its case to
-simplify something.
+The humid-air solver has its reference deliberately. Every claim about a
+coupled result is made against the same physics solved synchronously in one
+stack, so a disagreement is attributable. Do not remove a reference solver or
+its case to simplify something.
 
 `src/scaleTrack/README.md` maps the library file by file and says what a
 physics model has to provide; the two shipped models are the worked examples.
